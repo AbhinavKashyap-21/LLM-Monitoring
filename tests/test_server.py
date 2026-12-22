@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from llm_monitoring.config import Settings
 from llm_monitoring.demo import demo_steps
 from llm_monitoring.server import create_app
+from llm_monitoring.store import Store
 
 
 @pytest.fixture
@@ -141,6 +142,43 @@ def test_a_failing_sync_is_shown_and_recovers_while_the_page_keeps_working(store
     assert rounds.acquire(timeout=1)
 
 
+def test_the_first_read_is_announced_and_is_not_an_alert(tmp_path, make_run):
+    store = Store(tmp_path / "empty.db")
+    saved, finish = threading.Event(), threading.Event()
+
+    class SlowSync:
+        def run_once(self):
+            store.save_steps(make_run("old", NOW - 60))
+            store.set("position", NOW - 30)
+            saved.set()
+            finish.wait(5)
+            store.set("last_sync", NOW)
+
+    with TestClient(create_app(store, Settings(), sync=SlowSync(), clock=lambda: NOW)) as client:
+        assert saved.wait(5)
+        body = client.get("/api/overview").json()
+        assert body["sync"] == {"last": None, "problem": None, "first_read": True, "read_until": NOW - 30}
+        assert (body["summary"]["runs"], body["alerts"]) == (1, [])
+        finish.set()
+        deadline = time.time() + 5
+        while (body := client.get("/api/overview").json())["sync"]["first_read"] and time.time() < deadline:
+            time.sleep(0.01)
+        assert (body["sync"]["last"], body["sync"]["first_read"]) == (NOW, False)
+
+
+def test_a_first_read_that_fails_is_an_alert(tmp_path):
+    class BrokenSync:
+        def run_once(self):
+            raise ConnectionError
+
+    with TestClient(create_app(Store(tmp_path / "empty.db"), Settings(), sync=BrokenSync(), clock=lambda: NOW)) as client:
+        deadline = time.time() + 5
+        while not (body := client.get("/api/overview").json())["sync"]["problem"] and time.time() < deadline:
+            time.sleep(0.01)
+        assert not body["sync"]["first_read"]
+        assert [alert["name"] for alert in body["alerts"]] == ["sync"]
+
+
 def test_an_exact_stretch_of_time_replaces_the_period(client, store, make_run):
     store.save_steps(make_run("old", NOW - 5 * 86400) + make_run("edge", NOW - 4 * 86400) + make_run("new", NOW - 60))
     stretch = {"since": NOW - 5 * 86400, "until": NOW - 4 * 86400}
@@ -192,6 +230,16 @@ def test_points_leave_out_runs_without_a_latency_and_say_so(client, store, make_
     assert (body["total"], body["timed"], [p["id"] for p in body["points"]]) == (2, 1, ["done"])
 
 
+def test_the_longest_error_can_be_searched_for(client, store, make_step):
+    message = "timeout: " + "x" * 491
+    store.save_steps([make_step("long", NOW - 60, end=NOW - 50, is_root=True, level="ERROR", message=message)])
+    [error] = client.get("/api/overview").json()["errors"]
+    assert len(error["message"]) > 200
+    for text in (error["message"], message):
+        assert client.get("/api/runs", params={"search": text}).json()["total"] == 1
+        assert client.get("/api/runs.csv", params={"search": text}).text.count("\r\n") == 2
+
+
 def test_search(client, store, make_run):
     store.save_steps(
         make_run("abc123", user_id="Zoë@x", level="ERROR", message="timeout: gave up after 100%")
@@ -203,7 +251,7 @@ def test_search(client, store, make_run):
     assert found("%") == {"abc123"}  # a plain character, not a wildcard
     assert found("abc", status="succeeded") == found("nobody") == set()
     assert found("") == found("   ") == {"abc123", "def456"}
-    assert client.get("/api/runs", params={"search": "x" * 201}).status_code == 422
+    assert client.get("/api/runs", params={"search": "x" * 501}).status_code == 422
 
 
 def test_the_page_loads_only_files_that_are_served(client):

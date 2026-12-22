@@ -1,0 +1,2 @@
+# Shell scripts stop working in a container with Windows line endings.
+*.sh text eol=lf

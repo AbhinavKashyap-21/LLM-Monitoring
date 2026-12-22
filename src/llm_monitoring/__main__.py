@@ -14,12 +14,35 @@ from .config import Settings
 from .store import Store
 from .sync import Sync
 
+MIN_PASSWORD = 16  # characters, when others can reach the dashboard
+
 
 def is_loopback(host):
     try:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return host == "localhost"
+
+
+def check_public(args, settings):
+    """Refuse settings that are fine on this computer but not where others can reach the dashboard."""
+    if not settings.password:
+        raise ValueError("Set LLM_MONITORING_PASSWORD before listening on an address others can reach")
+    if len(settings.password) < MIN_PASSWORD:
+        raise ValueError(
+            f"LLM_MONITORING_PASSWORD must have at least {MIN_PASSWORD} characters"
+            " before listening on an address others can reach"
+        )
+    if args.no_label:
+        raise ValueError("--no-label only works on this computer, so that nobody takes invented runs for real ones")
+
+
+def port_from_environment():
+    """Hosting services choose the port and pass it in PORT."""
+    text = os.environ.get("PORT", "").strip() or "8000"
+    if not (text.isdecimal() and 0 < int(text) < 65536):
+        raise ValueError(f"PORT must be a port number, not {text!r}")
+    return int(text)
 
 
 def make_source():
@@ -55,8 +78,9 @@ def serve(args, settings):
 
     from .server import create_app
 
-    if not is_loopback(args.host) and not settings.password:
-        raise ValueError("Set LLM_MONITORING_PASSWORD before listening on an address others can reach")
+    if not is_loopback(args.host):
+        check_public(args, settings)
+    port = port_from_environment() if args.port is None else args.port
     if args.demo:
         from .demo import DAY, demo_steps
 
@@ -66,7 +90,7 @@ def serve(args, settings):
             store.save_steps(demo_steps(now, days=60))
             store.set("complete_from", now - 60 * DAY)
             store.set("last_sync", now)
-            uvicorn.run(create_app(store, settings, demo=True, demo_label=not args.no_label), host=args.host, port=args.port)
+            uvicorn.run(create_app(store, settings, demo=True, demo_label=not args.no_label), host=args.host, port=port)
         return 0
     store = Store(settings.db)
     app = create_app(
@@ -76,7 +100,7 @@ def serve(args, settings):
         send=alerts.webhook(settings.webhook_url) if settings.webhook_url else None,
         langfuse_url=os.environ["LANGFUSE_BASE_URL"].rstrip("/"),
     )
-    uvicorn.run(app, host=args.host, port=args.port)
+    uvicorn.run(app, host=args.host, port=port)
     return 0
 
 
@@ -106,9 +130,9 @@ def main(argv=None):
     commands.add_parser("verify", help="send a test run to Langfuse and read it back").set_defaults(run=verify)
     command = commands.add_parser("serve", help="run the dashboard")
     command.add_argument("--host", default="127.0.0.1")
-    command.add_argument("--port", type=int, default=8000)
+    command.add_argument("--port", type=int, help="default: PORT if it is set, otherwise 8000")
     command.add_argument("--demo", action="store_true", help="show invented data; needs no Langfuse account")
-    command.add_argument("--no-label", action="store_true", help="with --demo, leave out the note that the runs are invented")
+    command.add_argument("--no-label", action="store_true", help="with --demo, leave out the note that the runs are invented; only on this computer")
     command.set_defaults(run=serve)
     commands.add_parser("sync", help="copy new data from Langfuse once").set_defaults(run=sync)
     commands.add_parser("check", help="print the state of every alert").set_defaults(run=check)

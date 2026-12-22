@@ -58,6 +58,58 @@ def test_the_dashboard_refuses_to_be_public_without_a_password(capsys):
     assert "LLM_MONITORING_PASSWORD" in capsys.readouterr().err
 
 
+@pytest.fixture
+def served(monkeypatch):
+    """Records what `serve` would run, without running it."""
+    import uvicorn
+
+    calls = []
+    monkeypatch.setattr(uvicorn, "run", lambda app, **options: calls.append(options))
+    monkeypatch.delenv("PORT", raising=False)
+    return calls
+
+
+def test_a_public_password_needs_16_characters(monkeypatch, capsys, served):
+    monkeypatch.setenv("LLM_MONITORING_PASSWORD", "x" * 15)
+    assert main(["serve", "--demo", "--host", "0.0.0.0"]) == 2
+    error = capsys.readouterr().err
+    assert "at least 16 characters" in error and "x" * 15 not in error
+    assert main(["serve", "--demo"]) == 0  # fine on this computer
+    monkeypatch.setenv("LLM_MONITORING_PASSWORD", "x" * 16)
+    assert main(["serve", "--demo", "--host", "0.0.0.0"]) == 0
+    assert [call["host"] for call in served] == ["127.0.0.1", "0.0.0.0"]
+
+
+def test_no_password_is_needed_on_this_computer(served):
+    assert main(["serve", "--demo"]) == 0
+
+
+def test_invented_runs_without_the_label_stay_on_this_computer(monkeypatch, capsys, served):
+    monkeypatch.setenv("LLM_MONITORING_PASSWORD", "x" * 16)
+    assert main(["serve", "--demo", "--no-label", "--host", "0.0.0.0"]) == 2
+    assert "--no-label" in capsys.readouterr().err
+    assert main(["serve", "--demo", "--no-label"]) == 0
+    assert len(served) == 1
+
+
+@pytest.mark.parametrize(
+    ("environment", "arguments", "expected"),
+    [(None, [], 8000), ("", [], 8000), ("10000", [], 10000), ("10000", ["--port", "8011"], 8011)],
+)
+def test_the_port(monkeypatch, served, environment, arguments, expected):
+    if environment is not None:
+        monkeypatch.setenv("PORT", environment)
+    assert main(["serve", "--demo", *arguments]) == 0
+    assert served[0]["port"] == expected
+
+
+@pytest.mark.parametrize("port", ["web", "-1", "0", "65536", "80.5"])
+def test_a_wrong_port_is_named(monkeypatch, capsys, served, port):
+    monkeypatch.setenv("PORT", port)
+    assert main(["serve", "--demo"]) == 2
+    assert "PORT must be" in capsys.readouterr().err and not served
+
+
 def test_missing_keys_are_named(monkeypatch, capsys):
     monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk")
     monkeypatch.delenv("LANGFUSE_SECRET_KEY", raising=False)

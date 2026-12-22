@@ -1,4 +1,5 @@
 """Phase 4: compares recent runs with the limits and notifies when an alert starts or ends."""
+import logging
 from dataclasses import dataclass
 
 from .metrics import DAY, HOUR, summarise, with_outcomes
@@ -87,12 +88,23 @@ def check(store, settings, now, send):
 
 
 def webhook(url):
-    """Return a send function that posts {"text": ...}, the format Slack webhooks accept."""
+    """Return a send function that posts {"text": ...}, the format Slack webhooks accept.
+
+    Anyone who has the address can post to the channel, so it must stay out of the log: httpx
+    writes the address of every request at INFO, and puts it in the text of its errors.
+    """
     import httpx
+
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
     def send(text):
         # Slack reads <...> as a link or a mention, and workflow names can contain anything.
         text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        httpx.post(url, json={"text": text}, timeout=10).raise_for_status()
+        try:
+            response = httpx.post(url, json={"text": text}, timeout=10)
+        except Exception as exc:
+            raise ConnectionError(f"The alert webhook could not be reached: {type(exc).__name__}") from None
+        if not response.is_success:
+            raise ConnectionError(f"The alert webhook answered with status {response.status_code}")
 
     return send

@@ -153,7 +153,7 @@ async function answer(path, query) {
       workflows: groups(rows, "workflow").map(([workflow, found]) => ({ workflow, ...summarise(found) })).sort((a, b) => b.cost - a.cost),
       models: models(rows),
       filters: facts.filters,
-      alerts: [], sync: { last: now, problem: null }, run_budget_usd: facts.run_budget_usd, demo: true, demo_label: true,
+      alerts: [], sync: { last: now, problem: null, first_read: false, read_until: null }, run_budget_usd: facts.run_budget_usd, demo: true, demo_label: true,
     };
   }
   if (path === "points") {

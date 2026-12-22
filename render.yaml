@@ -1,0 +1,29 @@
+# A Render Blueprint: https://render.com/docs/blueprint-spec
+# Render asks for the "sync: false" values when the service is created. Never write them here.
+#
+# The free plan has no disk and sleeps after 15 minutes without visitors. The dashboard then starts empty and
+# reads the last 30 days from Langfuse again. While it sleeps it sends no alerts. To keep it awake and keep the
+# stored runs, change "plan: free" to "plan: 0.5c-512mb" and add:
+#
+#     disk:
+#       name: llm-monitoring-data
+#       mountPath: /data
+#       sizeGB: 1
+services:
+  - type: web
+    name: llm-monitoring
+    runtime: docker
+    region: singapore
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: LLM_MONITORING_PASSWORD # at least 16 characters; the user name is "admin"
+        sync: false
+      - key: LANGFUSE_BASE_URL
+        value: https://us.cloud.langfuse.com
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+      - key: LLM_MONITORING_WEBHOOK_URL # optional: a Slack incoming webhook for alerts
+        sync: false

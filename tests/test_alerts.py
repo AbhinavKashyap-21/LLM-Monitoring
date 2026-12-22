@@ -1,12 +1,16 @@
 import json
+import logging
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 
 import pytest
 from conftest import NOW
+from fastapi.testclient import TestClient
 
 from llm_monitoring.alerts import check, evaluate, webhook
 from llm_monitoring.config import Settings
+from llm_monitoring.server import create_app
 
 
 @pytest.fixture
@@ -139,4 +143,42 @@ def test_the_webhook_posts_what_slack_expects_and_notices_a_refusal(monkeypatch)
     assert received == [{"text": "run &lt;!channel&gt; &amp; co"}]
     with pytest.raises(Exception, match="403"):
         send("again")
+    server.shutdown()
+
+
+def test_the_webhook_address_never_reaches_the_log(monkeypatch, caplog, store):
+    """Goes through the background thread, which logs the failure with its traceback."""
+    answers = {"refused": 500, "moved": 302, "accepted": 200}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["content-length"]))
+            self.send_response(answers[self.path.split("/")[1]])
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    class NoSync:
+        def run_once(self):
+            raise RuntimeError("not part of this test")
+
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    logging.getLogger("httpx").setLevel(logging.NOTSET)  # as in a new process
+    caplog.set_level(logging.INFO)
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    here = f"http://127.0.0.1:{server.server_port}"
+    addresses = [f"{here}/{answer}/T0KEN" for answer in answers]
+    addresses += ["http://127.0.0.1:1/T0KEN", "http://no-such-host.invalid/T0KEN", "http://[T0KEN", "T0KEN"]
+    for address in addresses:
+        caplog.clear()
+        store.set("alerts", {})
+        with TestClient(create_app(store, Settings(), sync=NoSync(), send=webhook(address), clock=lambda: NOW)):
+            deadline = time.time() + 15
+            while time.time() < deadline and not (store.get("alerts") or "Alert check failed" in caplog.text):
+                time.sleep(0.01)
+        text = caplog.text
+        assert ("Alert check failed" in text) is ("accepted" not in address), address
+        assert "T0KEN" not in text and "no-such-host" not in text and str(server.server_port) not in text
     server.shutdown()

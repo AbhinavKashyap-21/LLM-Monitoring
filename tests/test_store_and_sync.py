@@ -4,7 +4,7 @@ import pytest
 from conftest import NOW
 
 from llm_monitoring.store import Store
-from llm_monitoring.sync import DAY, Sync, SyncError
+from llm_monitoring.sync import DAY, WINDOW, Sync, SyncError
 
 HOUR = 3600
 
@@ -113,7 +113,7 @@ def test_the_store_survives_a_restart(tmp_path, make_run):
     assert Store(tmp_path / "x.db").run("a")
 
 
-def test_the_first_sync_reads_every_page_of_every_day(store, make_run):
+def test_the_first_sync_reads_every_page_of_every_window(store, make_run):
     steps = [step for day in range(29) for step in make_run(f"r{day}", NOW - 100 - day * DAY)]
     pages = Pages(steps, size=1)
     assert make_sync(store, pages).run_once() == 58
@@ -141,16 +141,23 @@ def test_the_root_of_a_long_run_is_found_behind_the_position(store, make_run):
     assert store.run("long").latency == HOUR + 30
 
 
-def test_a_failure_halfway_keeps_finished_days_and_loses_nothing(store, make_run):
-    steps = [step for day in range(5) for step in make_run(f"r{day}", NOW - 100 - day * DAY)]
+def test_reading_a_quiet_month_takes_few_requests(store):
+    """The dashboard does this at every start on a host without a disk, and Langfuse's free plan allows 30 a minute."""
+    pages = Pages()
+    make_sync(store, pages).run_once()
+    assert len(pages.calls) == 5
+
+
+def test_a_failure_halfway_keeps_finished_windows_and_loses_nothing(store, make_run):
+    steps = [step for week in range(5) for step in make_run(f"r{week}", NOW - 100 - week * WINDOW)]
     pages = Pages(steps, size=1)
-    pages.fail_on_call = 4  # after the first page of the second day
+    pages.fail_on_call = 4  # after the first page of the second window
     with pytest.raises(ConnectionError):
-        make_sync(store, pages, backfill_seconds=5 * DAY).run_once()
-    assert store.get("position") == NOW - 4 * DAY
+        make_sync(store, pages, backfill_seconds=5 * WINDOW).run_once()
+    assert store.get("position") == NOW - 4 * WINDOW
     assert store.get("last_sync") is None
     pages.fail_on_call = None
-    make_sync(store, pages, backfill_seconds=5 * DAY).run_once()
+    make_sync(store, pages, backfill_seconds=5 * WINDOW).run_once()
     assert len(store.runs(0, NOW)) == 5
     assert all(run.end for run in store.runs(0, NOW))
 

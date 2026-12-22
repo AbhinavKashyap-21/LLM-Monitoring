@@ -34,6 +34,7 @@ PAGE_FILES = {
 }
 MOST_POINTS = 4000
 LONGEST = 31 * DAY
+LONGEST_SEARCH = 500  # as long as the longest stored error message, which the page can search for
 
 
 class Selection(NamedTuple):
@@ -202,6 +203,9 @@ def create_app(store, settings, *, sync=None, send=None, langfuse_url=None, demo
     def overview(chosen: Selected, tz: Annotated[ZoneInfo, Depends(_time_zone)]):
         now = clock()
         selected = rows(chosen)
+        last_sync = store.get("last_sync")
+        # An empty store fills up from the oldest run on. Until then the figures are too low, but nothing is wrong.
+        first_read = sync is not None and last_sync is None and problem["sync"] is None
         return {
             "now": now,
             "since": chosen.since,
@@ -222,9 +226,16 @@ def create_app(store, settings, *, sync=None, send=None, langfuse_url=None, demo
             "alerts": []
             if demo
             else [
-                {"name": a.name, "text": a.text} for a in alerts.evaluate(store, settings, now) if a.firing
+                {"name": a.name, "text": a.text}
+                for a in alerts.evaluate(store, settings, now)
+                if a.firing and not (first_read and a.name == "sync")
             ],
-            "sync": {"last": store.get("last_sync"), "problem": problem["sync"]},
+            "sync": {
+                "last": last_sync,
+                "problem": problem["sync"],
+                "first_read": first_read,
+                "read_until": store.get("position"),
+            },
             "run_budget_usd": settings.run_budget_usd,
             "demo": demo,
             "demo_label": demo and demo_label,
@@ -250,7 +261,7 @@ def create_app(store, settings, *, sync=None, send=None, langfuse_url=None, demo
         chosen: Selected,
         status: Status | None = None,
         category: str | None = None,
-        search: Annotated[str, Query(max_length=200)] = "",
+        search: Annotated[str, Query(max_length=LONGEST_SEARCH)] = "",
         sort: Sort = "start",
         descending: bool = True,
     ):

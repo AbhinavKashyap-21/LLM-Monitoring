@@ -2,6 +2,9 @@
 import time
 
 DAY = 86400
+# Each window takes at least one request, and Langfuse's free plan allows 30 a minute. A window that
+# fails is read again from its start.
+WINDOW = 7 * DAY
 CLOCK_SKEW = 300  # accept steps from applications whose clock is a little ahead
 
 
@@ -31,7 +34,7 @@ class Sync:
             start = min(position, now) - self._overlap
         count = 0
         while start < now:
-            end = min(start + DAY, now)
+            end = min(start + WINDOW, now)
             count += self._copy(start, end + CLOCK_SKEW if end == now else end)
             self._store.set("position", end)  # only after every page of the window is saved
             start = end

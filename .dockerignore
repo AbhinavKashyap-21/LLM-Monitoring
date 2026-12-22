@@ -1,0 +1,8 @@
+# Only what the image needs, so that .env and stored runs can never end up in it.
+*
+!requirements.lock
+!pyproject.toml
+!container-start.sh
+!src
+**/__pycache__
+**/*.egg-info

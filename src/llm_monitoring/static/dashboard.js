@@ -6,6 +6,7 @@ import { countTo, showErrors, showHeatmap, showHighlights, showModels, showUsers
 
 const PAGE_SIZE = 25;
 const REFRESH_MS = 60_000;
+const FILLING_MS = 3_000; // while the service reads Langfuse for the first time
 const SEARCH_PAUSE_MS = 250;
 const SHORTEST_ZOOM = 600;
 const MONTH = 30 * 86_400;
@@ -86,6 +87,7 @@ async function load({ onlyRuns = false } = {}) {
 
 /* The first screen */
 
+let filling;
 function showOverview(animate) {
   const { summary, series, sync, demo, demo_label: labelled } = overview;
   for (const name of ["environment", "workflow"]) {
@@ -103,6 +105,12 @@ function showOverview(animate) {
   $("#freshness span").textContent = demo ? "Demo: these runs are invented" : age === null ? "Reading data from Langfuse for the first time" : `Data from Langfuse, ${age < 60 ? "less than a minute" : duration(age)} old`;
 
   const notices = overview.alerts.map((alert) => el("li", { className: "alert" }, alert.text));
+  if (sync.first_read) {
+    const reached = sync.read_until === null ? "" : ` It has reached ${bucketLabel(sync.read_until, Infinity)}.`;
+    notices.push(el("li", {}, `Reading your runs from Langfuse, oldest first.${reached} The figures are incomplete until this is done.`));
+    clearTimeout(filling);
+    filling = setTimeout(refresh, FILLING_MS);
+  }
   if (sync.problem) notices.push(el("li", { className: "alert" }, "The last attempt to read Langfuse failed, so this page shows stored data. The service log has the reason."));
   if (summary.uncosted_calls && !overview.alerts.some((alert) => alert.name === "uncosted_calls")) {
     notices.push(el("li", {}, `${plural(summary.uncosted_calls, "model call")} in ${plural(summary.uncosted_runs, "run")} ${summary.uncosted_calls === 1 ? "has" : "have"} no cost, so the real spend is higher than shown.`));
@@ -488,8 +496,9 @@ addEventListener("resize", () => {
     field.resize();
   }, 150);
 });
-setInterval(() => {
+function refresh() {
   if (!document.hidden && !dialog.open) load();
-}, REFRESH_MS);
+}
+setInterval(refresh, REFRESH_MS);
 recall();
 load();
