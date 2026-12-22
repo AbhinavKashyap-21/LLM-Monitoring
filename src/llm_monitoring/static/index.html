@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM runs</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23000'/%3E%3Ccircle cx='10' cy='21' r='4' fill='%2319b8c6'/%3E%3Ccircle cx='18' cy='14' r='3' fill='%2319b8c6'/%3E%3Ccircle cx='24' cy='8' r='4' fill='%23ef3b6e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="dashboard.css">
+<script type="module" src="dashboard.js"></script>
+</head>
+<body>
+<div class="band">
+  <div class="wide">
+    <header>
+      <p class="brand">LLM runs</p>
+      <p id="freshness"><i></i><span role="status"></span></p>
+      <form id="filters" aria-label="Filters">
+        <label><span>Environment</span> <select name="environment"><option value="">All</option></select></label>
+        <label><span>Workflow</span> <select name="workflow"><option value="">All</option></select></label>
+        <fieldset class="switch">
+          <legend class="sr-only">Period</legend>
+          <label><input type="radio" name="period" value="1h"><span>1 hour</span></label>
+          <label><input type="radio" name="period" value="24h"><span>24 hours</span></label>
+          <label><input type="radio" name="period" value="7d" checked><span>7 days</span></label>
+          <label><input type="radio" name="period" value="30d"><span>30 days</span></label>
+        </fieldset>
+      </form>
+      <button type="button" id="help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">?</button>
+    </header>
+    <ul id="notices" aria-live="polite"></ul>
+    <div id="hero" hidden>
+      <h1 id="headline"></h1>
+      <p id="subline"></p>
+      <dl id="figures"></dl>
+      <div class="field-top">
+        <h2>Every run, by how long it took</h2>
+        <p class="key"><i class="dot"></i>Succeeded <i class="dot failed"></i>Failed <i class="dot cancelled"></i>Cancelled <span id="field-note"></span></p>
+        <button type="button" id="zoom-out" hidden></button>
+      </div>
+      <div id="field"></div>
+    </div>
+  </div>
+</div>
+
+<main class="wide" hidden>
+  <div id="highlights"></div>
+
+  <div class="thirds">
+    <section><h2>Cost</h2><p class="finding" id="cost-finding"></p><div id="cost-chart"></div></section>
+    <section><h2>Run latency</h2><p class="finding" id="latency-finding"></p><div id="latency-chart"></div></section>
+    <section><h2>Outcomes</h2><p class="finding" id="outcome-finding"></p><div id="outcome-chart"></div></section>
+  </div>
+
+  <div class="split">
+    <section>
+      <div class="heading">
+        <h2>Hours of the week</h2>
+        <fieldset id="heat-metric" class="tabs">
+          <legend class="sr-only">Show</legend>
+          <label><input type="radio" name="heat" value="runs" checked><span>Runs</span></label>
+          <label><input type="radio" name="heat" value="cost"><span>Cost</span></label>
+          <label><input type="radio" name="heat" value="failed"><span>Failures</span></label>
+        </fieldset>
+      </div>
+      <p class="finding" id="heat-finding"></p>
+      <div id="heatmap"></div>
+    </section>
+    <section><h2>Why runs fail</h2><div id="failure-chart"></div></section>
+  </div>
+
+  <section><h2>Workflows</h2><div class="scroll" id="workflow-table"></div></section>
+
+  <div class="thirds">
+    <section><h2>Models</h2><div id="models"></div></section>
+    <section><h2>Most common errors</h2><div id="errors"></div></section>
+    <section><h2>Users who cost most</h2><div id="users"></div></section>
+  </div>
+
+  <section id="runs">
+    <div class="heading">
+      <h2>Runs</h2>
+      <fieldset id="status" class="tabs">
+        <legend class="sr-only">Status</legend>
+        <label><input type="radio" name="status" value="" checked><span>All</span></label>
+        <label><input type="radio" name="status" value="failed"><span>Failed</span></label>
+        <label><input type="radio" name="status" value="succeeded"><span>Succeeded</span></label>
+        <label><input type="radio" name="status" value="cancelled"><span>Cancelled</span></label>
+        <label><input type="radio" name="status" value="running"><span>Running</span></label>
+      </fieldset>
+      <button type="button" id="clear-category" hidden></button>
+      <input type="search" id="search" maxlength="200" placeholder="Find a user, session, error or run ID" aria-label="Find runs by user, session, error text or run ID">
+      <a id="export" download="llm-runs.csv">Export CSV</a>
+    </div>
+    <div class="scroll"><table id="run-table">
+      <thead><tr>
+        <th><button type="button" data-sort="start">Started</button></th><th>Workflow</th><th>Status</th>
+        <th class="number"><button type="button" data-sort="latency">Latency</button></th>
+        <th class="number"><button type="button" data-sort="cost">Cost</button></th>
+        <th class="number">Model calls</th><th class="number">Tokens</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <nav aria-label="Pages of runs">
+      <span id="page-label"></span>
+      <button type="button" id="previous">Previous</button><button type="button" id="next">Next</button>
+    </nav>
+  </section>
+</main>
+
+<dialog id="detail" aria-labelledby="detail-title"></dialog>
+<dialog id="shortcuts" aria-labelledby="shortcuts-title">
+  <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+  <dl>
+    <div><dt><kbd>1</kbd> to <kbd>4</kbd></dt><dd>Change the period</dd></div>
+    <div><dt><kbd>/</kbd></dt><dd>Search runs</dd></div>
+    <div><dt><kbd>F</kbd></dt><dd>Show failed runs, or all runs again</dd></div>
+    <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous or next run, while one is open</dd></div>
+    <div><dt><kbd>Esc</kbd></dt><dd>Close a run, or leave a zoom</dd></div>
+  </dl>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+</body>
+</html>
