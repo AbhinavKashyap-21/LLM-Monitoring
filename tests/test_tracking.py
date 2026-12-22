@@ -1,4 +1,5 @@
 import asyncio
+import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -183,7 +184,9 @@ def test_input_that_cannot_be_turned_into_json_does_not_break_the_run(langfuse):
 def test_the_application_keeps_working_without_langfuse(environment):
     # A separate process, because the Langfuse client is configured once per process.
     code = "from llm_monitoring import monitored_run\nwith monitored_run('answer'):\n    print('result')"
-    done = subprocess.run([sys.executable, "-c", code], env=environment, capture_output=True, text=True, timeout=50)
+    # Windows cannot open a socket without SYSTEMROOT.
+    needed = {name: os.environ[name] for name in ("SYSTEMROOT",) if name in os.environ}
+    done = subprocess.run([sys.executable, "-c", code], env={**needed, **environment}, capture_output=True, text=True, timeout=50)
     assert (done.returncode, done.stdout.strip()) == (0, "result"), done.stderr
 
 
