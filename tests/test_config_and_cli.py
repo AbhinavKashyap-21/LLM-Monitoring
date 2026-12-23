@@ -36,6 +36,7 @@ def test_blank_values_mean_the_default():
         {"LLM_MONITORING_MAX_FAILURE_RATE": "nan"},
         {"LLM_MONITORING_SYNC_SECONDS": "0"},
         {"LLM_MONITORING_BACKFILL_DAYS": "100"},
+        {"LLM_MONITORING_SIGN_IN": "flase"},  # a typing mistake must not decide this
         {"LLM_MONITORING_PASSWORD": "pässword"},  # browsers and servers disagree on how to encode it
     ],
 )
@@ -78,6 +79,16 @@ def test_a_public_password_needs_16_characters(monkeypatch, capsys, served):
     monkeypatch.setenv("LLM_MONITORING_PASSWORD", "x" * 16)
     assert main(["serve", "--demo", "--host", "0.0.0.0"]) == 0
     assert [call["host"] for call in served] == ["127.0.0.1", "0.0.0.0"]
+
+
+@pytest.mark.parametrize("password", ["", "short", "x" * 16])
+def test_the_sign_in_can_be_turned_off_on_purpose(monkeypatch, caplog, served, password):
+    monkeypatch.setenv("LLM_MONITORING_PASSWORD", password)
+    monkeypatch.setenv("LLM_MONITORING_SIGN_IN", "False")
+    assert main(["serve", "--demo", "--host", "0.0.0.0"]) == 0
+    assert "sign-in is off" in caplog.text
+    assert main(["serve", "--demo", "--no-label", "--host", "0.0.0.0"]) == 2
+    assert len(served) == 1
 
 
 def test_no_password_is_needed_on_this_computer(served):

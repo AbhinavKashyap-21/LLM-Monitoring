@@ -17,8 +17,10 @@ services:
     plan: free
     healthCheckPath: /healthz
     envVars:
-      - key: LLM_MONITORING_PASSWORD # at least 16 characters; the user name is "admin"
-        sync: false
+      # Anyone who has the address can see every run. For a sign-in, replace these two lines with
+      # "- key: LLM_MONITORING_PASSWORD" and "sync: false", and choose at least 16 characters.
+      - key: LLM_MONITORING_SIGN_IN
+        value: "false"
       - key: LANGFUSE_BASE_URL
         value: https://us.cloud.langfuse.com
       - key: LANGFUSE_PUBLIC_KEY

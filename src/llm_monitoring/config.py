@@ -3,6 +3,8 @@ import math
 import os
 from dataclasses import dataclass, fields
 
+SWITCH = {"true": True, "on": True, "yes": True, "1": True, "false": False, "off": False, "no": False, "0": False}
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -13,6 +15,7 @@ class Settings:
     stale_minutes: float = 15
     retention_days: float = 90
     password: str = ""
+    sign_in: bool = True
     run_budget_usd: float = 0.50
     daily_budget_usd: float = 50
     max_failure_rate: float = 0.05
@@ -37,7 +40,11 @@ class Settings:
         for field in fields(cls):
             name = f"LLM_MONITORING_{field.name.upper()}"
             text = env.get(name, "").strip()
-            if text:
+            if text and field.type is bool:
+                if text.lower() not in SWITCH:
+                    raise ValueError(f"{name} must be true or false, not {text!r}")
+                values[field.name] = SWITCH[text.lower()]
+            elif text:
                 try:
                     value = field.type(text)
                     if field.type is float and not math.isfinite(value):

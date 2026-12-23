@@ -61,10 +61,17 @@ Open http://127.0.0.1:8000.
 `render.yaml` describes the dashboard for the free plan of [Render](https://render.com), in Singapore:
 
 1. In the Render dashboard, choose **New > Blueprint** and connect this repository.
-2. Fill in the values Render asks for: `LLM_MONITORING_PASSWORD` (at least 16 characters), `LANGFUSE_PUBLIC_KEY`,
-   `LANGFUSE_SECRET_KEY`, and optionally `LLM_MONITORING_WEBHOOK_URL`. They stay in Render, not in the repository.
+2. Fill in the values Render asks for: `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, and optionally
+   `LLM_MONITORING_WEBHOOK_URL`. They stay in Render, not in the repository.
    Langfuse in another region than the US also needs another `LANGFUSE_BASE_URL` in `render.yaml`.
-3. Choose **Deploy Blueprint**, open the address Render shows, and sign in as `admin` with that password.
+3. Choose **Deploy Blueprint**, and open the address Render shows.
+
+**There is no sign-in.** Anyone who has the address can see run names, costs, user IDs and error messages, but not
+prompts and answers, which stay in Langfuse. An error message can quote part of a prompt. For a sign-in as `admin`,
+remove `LLM_MONITORING_SIGN_IN` and set `LLM_MONITORING_PASSWORD` to at least 16 characters.
+
+A service created without the Blueprint does not read `render.yaml`. Set these in its **Environment** page:
+`LANGFUSE_BASE_URL`, the two Langfuse keys, and `LLM_MONITORING_SIGN_IN` = `false`.
 
 The free plan has no disk and [sleeps](https://render.com/docs/free) after 15 minutes without visitors:
 
@@ -77,7 +84,7 @@ The free plan has no disk and [sleeps](https://render.com/docs/free) after 15 mi
 
 ### On another host
 
-The `Dockerfile` runs on any host for containers. Set the same values and `LANGFUSE_BASE_URL` as environment
+The `Dockerfile` runs on any host for containers. Set the Langfuse values and `LLM_MONITORING_PASSWORD` as environment
 variables, put HTTPS in front, mount a disk at `/data` to keep stored runs, and run exactly one copy, because the
 store is a single SQLite file.
 

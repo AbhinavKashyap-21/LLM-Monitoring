@@ -14,6 +14,8 @@ from .config import Settings
 from .store import Store
 from .sync import Sync
 
+log = logging.getLogger("llm_monitoring")
+
 MIN_PASSWORD = 16  # characters, when others can reach the dashboard
 
 
@@ -26,9 +28,11 @@ def is_loopback(host):
 
 def check_public(args, settings):
     """Refuse settings that are fine on this computer but not where others can reach the dashboard."""
-    if not settings.password:
+    if not settings.sign_in:
+        log.warning("The sign-in is off: anyone who has the address can see every run")
+    elif not settings.password:
         raise ValueError("Set LLM_MONITORING_PASSWORD before listening on an address others can reach")
-    if len(settings.password) < MIN_PASSWORD:
+    elif len(settings.password) < MIN_PASSWORD:
         raise ValueError(
             f"LLM_MONITORING_PASSWORD must have at least {MIN_PASSWORD} characters"
             " before listening on an address others can reach"

@@ -134,7 +134,7 @@ def create_app(store, settings, *, sync=None, send=None, langfuse_url=None, demo
     basic = HTTPBasic(auto_error=False)
 
     def require_password(credentials: Annotated[HTTPBasicCredentials | None, Depends(basic)]):
-        if not settings.password:
+        if not (settings.sign_in and settings.password):
             return
         given = credentials or HTTPBasicCredentials(username="", password="")
         name_ok = secrets.compare_digest(given.username.encode(), b"admin")
@@ -155,6 +155,7 @@ def create_app(store, settings, *, sync=None, send=None, langfuse_url=None, demo
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"  # search engines must not list a dashboard without a sign-in
         response.headers["Cache-Control"] = "no-store"
         return response
 

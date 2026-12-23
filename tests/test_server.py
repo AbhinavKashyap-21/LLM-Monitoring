@@ -104,8 +104,15 @@ def test_a_password_protects_everything_except_the_health_check(store):
     assert client.get("/healthz").status_code == 200
 
 
-def test_headers_block_foreign_scripts_and_caching(client):
+def test_without_a_sign_in_everything_opens_even_if_a_password_is_set(store):
+    client = TestClient(create_app(store, Settings(password="p4ssword", sign_in=False), clock=lambda: NOW))
+    for path in ("/", "/dashboard.js", "/api/overview", "/api/points", "/api/runs", "/api/runs.csv"):
+        assert client.get(path).status_code == 200
+
+
+def test_headers_block_foreign_scripts_search_engines_and_caching(client):
     headers = client.get("/").headers
+    assert "noindex" in headers["x-robots-tag"]
     assert "script-src 'self'" in headers["content-security-policy"]
     assert headers["cache-control"] == "no-store"
 
