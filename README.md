@@ -76,12 +76,13 @@ with monitored_run("answer-support-question", input=question, user_id=user_id) a
 ## How it works
 
 ```mermaid
-flowchart LR
-    APP["<b>Your app</b><br/>monitored_run"] --> RED["<b>Redaction</b><br/>emails, phones,<br/>cards and keys"]
+%%{init: {"flowchart": {"wrappingWidth": 280, "nodeSpacing": 28, "rankSpacing": 28, "diagramPadding": 4}}}%%
+flowchart TB
+    APP["<b>Your app</b><br/>monitored_run"] --> RED["<b>Redaction</b><br/>emails, phones, cards and keys"]
     RED --> LF[(Langfuse)]
-    LF -- every minute --> SYNC["<b>Sync</b>"] --> DB[(SQLite)]
+    LF -- "sync, every minute" --> DB[(SQLite)]
     DB --> M["<b>Metrics</b>"] --> UI([Dashboard])
-    DB --> AL{"<b>Six alerts</b>"} -- "starts or ends" --> SL([Slack or webhook])
+    DB --> AL{{"<b>Six alerts</b>"}} -- "starts or ends" --> SL([Slack or webhook])
     classDef teal fill:#0fa3b1,stroke:#0fa3b1,color:#000
     classDef pink fill:#ef3b6e,stroke:#ef3b6e,color:#000
     classDef amber fill:#f5b84a,stroke:#f5b84a,color:#000
