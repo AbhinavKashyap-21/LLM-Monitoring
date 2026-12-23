@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="#try-it-with-invented-data"><b>Try it with demo data</b></a> &nbsp;·&nbsp;
+  <a href="https://abhinav-portfolio-henna.vercel.app/crafts/llm-monitoring.mp4">22-second video</a> &nbsp;·&nbsp;
   <a href="#track-your-own-runs">Track your own runs</a> &nbsp;·&nbsp;
   <a href="docs/deploy.md">Put it online</a> &nbsp;·&nbsp;
   <a href="https://claude.ai/artifact/MHmwgkLWfhaoqeyayxeDfa">Design and operating guide</a>
